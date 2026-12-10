@@ -15,6 +15,7 @@ read -rsp "MySQL password for $ADMIN_USER: " MYSQL_PWD; echo; export MYSQL_PWD
 mysql -h "$DB_HOST" -u "$ADMIN_USER" -e "DROP DATABASE IF EXISTS inventory; DROP USER IF EXISTS 'inventory_app'@'%';"
 unset MYSQL_PWD
 rm -f /etc/inventory.env
+rm -rf ~/backups ~/evidence   # DB dumps and test logs
 
 echo "3. Delete the ECR repository and all its images"
 aws ecr delete-repository --repository-name inventory-service --force --region "$REGION"
