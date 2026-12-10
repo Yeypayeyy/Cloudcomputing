@@ -1,25 +1,56 @@
+import hmac
 import os
+import re
+import socket
 import sqlite3
 import uuid
 from datetime import datetime, timezone
 
 from flask import Flask, g, jsonify, request
 
+# DATABASE_URL set (e.g. postgresql://user:pass@rds-host:5432/inventory) -> PostgreSQL / Amazon RDS.
+# Not set -> SQLite file at DB_PATH (local dev and tests).
+DATABASE_URL = os.environ.get("DATABASE_URL", "")
 DB_PATH = os.environ.get("DB_PATH", "/data/inventory.db")
+API_KEY = os.environ.get("API_KEY", "")
 FIELDS = ("name", "sku", "category", "quantity", "location")
 REQUIRED = ("name", "sku", "quantity")
 
+if DATABASE_URL:
+    import psycopg
+    from psycopg.rows import dict_row
+
+    IntegrityError = psycopg.IntegrityError
+else:
+    IntegrityError = sqlite3.IntegrityError
+
 app = Flask(__name__)
+app.config["MAX_CONTENT_LENGTH"] = 16 * 1024  # reject request bodies over 16 KB
 
 
 def now():
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
 
 
+def connect():
+    if DATABASE_URL:
+        return psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=5)
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def sql(query):
+    """Queries are written with SQLite placeholders (? and :name); translate them for psycopg."""
+    if not DATABASE_URL:
+        return query
+    return re.sub(r":(\w+)", r"%(\1)s", query).replace("?", "%s")
+
+
 def db():
+    # ponytail: one connection per request, add a pool (psycopg_pool) if traffic grows
     if "db" not in g:
-        g.db = sqlite3.connect(DB_PATH)
-        g.db.row_factory = sqlite3.Row
+        g.db = connect()
     return g.db
 
 
@@ -31,19 +62,25 @@ def close_db(_exc):
 
 
 def init_db():
-    os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
-    with sqlite3.connect(DB_PATH) as conn:
+    if not DATABASE_URL:
+        os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
+    conn = connect()
+    try:
+        # Column names are quoted so PostgreSQL keeps the camelCase.
         conn.execute(
             """CREATE TABLE IF NOT EXISTS items (
-                itemId TEXT PRIMARY KEY,
-                name TEXT NOT NULL,
-                sku TEXT NOT NULL UNIQUE,
-                category TEXT NOT NULL DEFAULT '',
-                quantity INTEGER NOT NULL CHECK (quantity >= 0),
-                location TEXT NOT NULL DEFAULT '',
-                createdAt TEXT NOT NULL,
-                updatedAt TEXT NOT NULL)"""
+                "itemId" TEXT PRIMARY KEY,
+                "name" TEXT NOT NULL,
+                "sku" TEXT NOT NULL UNIQUE,
+                "category" TEXT NOT NULL DEFAULT '',
+                "quantity" INTEGER NOT NULL CHECK ("quantity" >= 0),
+                "location" TEXT NOT NULL DEFAULT '',
+                "createdAt" TEXT NOT NULL,
+                "updatedAt" TEXT NOT NULL)"""
         )
+        conn.commit()
+    finally:
+        conn.close()
 
 
 def validate(body, partial=False):
@@ -64,7 +101,7 @@ def validate(body, partial=False):
 
 
 def get_item(item_id):
-    row = db().execute("SELECT * FROM items WHERE itemId = ?", (item_id,)).fetchone()
+    row = db().execute(sql('SELECT * FROM items WHERE "itemId" = ?'), (item_id,)).fetchone()
     return dict(row) if row else None
 
 
@@ -72,9 +109,26 @@ def not_found(item_id):
     return jsonify(message=f"Item {item_id} not found"), 404
 
 
+@app.before_request
+def require_api_key():
+    # Reads stay public; anything that changes data needs the X-API-Key header.
+    if API_KEY and request.method in ("POST", "PUT", "DELETE"):
+        if not hmac.compare_digest(request.headers.get("X-API-Key", ""), API_KEY):
+            return jsonify(message="Missing or invalid API key"), 401
+
+
 @app.get("/health")
 def health():
-    return jsonify(status="ok", service="inventory-service")
+    info = {
+        "service": "inventory-service",
+        "database": "postgresql" if DATABASE_URL else "sqlite",
+        "host": socket.gethostname(),
+    }
+    try:
+        db().execute("SELECT 1").fetchone()
+    except Exception as exc:
+        return jsonify(status="degraded", error=type(exc).__name__, **info), 503
+    return jsonify(status="ok", **info)
 
 
 @app.post("/items")
@@ -96,18 +150,19 @@ def create_item():
     }
     try:
         db().execute(
-            "INSERT INTO items VALUES (:itemId,:name,:sku,:category,:quantity,:location,:createdAt,:updatedAt)",
+            sql("INSERT INTO items VALUES (:itemId,:name,:sku,:category,:quantity,:location,:createdAt,:updatedAt)"),
             item,
         )
         db().commit()
-    except sqlite3.IntegrityError:
+    except IntegrityError:
+        db().rollback()
         return jsonify(message=f"SKU {body['sku']} already exists"), 409
     return jsonify(item), 201
 
 
 @app.get("/items")
 def list_items():
-    rows = db().execute("SELECT * FROM items ORDER BY createdAt").fetchall()
+    rows = db().execute('SELECT * FROM items ORDER BY "createdAt"').fetchall()
     items = [dict(r) for r in rows]
     return jsonify(count=len(items), items=items)
 
@@ -131,12 +186,15 @@ def update_item(item_id):
     item["updatedAt"] = now()
     try:
         db().execute(
-            "UPDATE items SET name=:name, sku=:sku, category=:category, quantity=:quantity, "
-            "location=:location, updatedAt=:updatedAt WHERE itemId=:itemId",
+            sql(
+                'UPDATE items SET "name"=:name, "sku"=:sku, "category"=:category, "quantity"=:quantity, '
+                '"location"=:location, "updatedAt"=:updatedAt WHERE "itemId"=:itemId'
+            ),
             item,
         )
         db().commit()
-    except sqlite3.IntegrityError:
+    except IntegrityError:
+        db().rollback()
         return jsonify(message=f"SKU {body['sku']} already exists"), 409
     return jsonify(item)
 
@@ -145,7 +203,7 @@ def update_item(item_id):
 def delete_item(item_id):
     if not get_item(item_id):
         return not_found(item_id)
-    db().execute("DELETE FROM items WHERE itemId = ?", (item_id,))
+    db().execute(sql('DELETE FROM items WHERE "itemId" = ?'), (item_id,))
     db().commit()
     return jsonify(message=f"Item {item_id} deleted")
 
