@@ -5,10 +5,11 @@ import socket
 import sqlite3
 import uuid
 from datetime import datetime, timezone
+from urllib.parse import unquote, urlparse
 
 from flask import Flask, g, jsonify, request
 
-# DATABASE_URL set (e.g. postgresql://user:pass@rds-host:5432/inventory) -> PostgreSQL / Amazon RDS.
+# DATABASE_URL set (mysql://user:pass@rds-host:3306/inventory) -> MySQL on Amazon RDS.
 # Not set -> SQLite file at DB_PATH (local dev and tests).
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
 DB_PATH = os.environ.get("DB_PATH", "/data/inventory.db")
@@ -17,10 +18,9 @@ FIELDS = ("name", "sku", "category", "quantity", "location")
 REQUIRED = ("name", "sku", "quantity")
 
 if DATABASE_URL:
-    import psycopg
-    from psycopg.rows import dict_row
+    import pymysql
 
-    IntegrityError = psycopg.IntegrityError
+    IntegrityError = pymysql.IntegrityError
 else:
     IntegrityError = sqlite3.IntegrityError
 
@@ -34,24 +34,41 @@ def now():
 
 def connect():
     if DATABASE_URL:
-        return psycopg.connect(DATABASE_URL, row_factory=dict_row, connect_timeout=5)
+        u = urlparse(DATABASE_URL)
+        return pymysql.connect(
+            host=u.hostname,
+            port=u.port or 3306,
+            user=unquote(u.username),
+            password=unquote(u.password or ""),
+            database=u.path.lstrip("/"),
+            cursorclass=pymysql.cursors.DictCursor,
+            connect_timeout=5,
+            # ANSI_QUOTES lets MySQL read "itemId" as a column name, same as SQLite.
+            init_command="SET SESSION sql_mode = CONCAT(@@SESSION.sql_mode, ',ANSI_QUOTES')",
+        )
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     return conn
 
 
 def sql(query):
-    """Queries are written with SQLite placeholders (? and :name); translate them for psycopg."""
+    """Queries are written with SQLite placeholders (? and :name); translate them for PyMySQL."""
     if not DATABASE_URL:
         return query
     return re.sub(r":(\w+)", r"%(\1)s", query).replace("?", "%s")
 
 
 def db():
-    # ponytail: one connection per request, add a pool (psycopg_pool) if traffic grows
+    # ponytail: one connection per request, add a pool if traffic grows
     if "db" not in g:
         g.db = connect()
     return g.db
+
+
+def q(query, params=()):
+    cur = db().cursor()
+    cur.execute(sql(query), params)
+    return cur
 
 
 @app.teardown_appcontext
@@ -66,17 +83,17 @@ def init_db():
         os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
     conn = connect()
     try:
-        # Column names are quoted so PostgreSQL keeps the camelCase.
-        conn.execute(
+        # VARCHAR instead of TEXT: MySQL cannot index or default a TEXT column.
+        conn.cursor().execute(
             """CREATE TABLE IF NOT EXISTS items (
-                "itemId" TEXT PRIMARY KEY,
-                "name" TEXT NOT NULL,
-                "sku" TEXT NOT NULL UNIQUE,
-                "category" TEXT NOT NULL DEFAULT '',
+                "itemId" VARCHAR(36) PRIMARY KEY,
+                "name" VARCHAR(255) NOT NULL,
+                "sku" VARCHAR(100) NOT NULL UNIQUE,
+                "category" VARCHAR(100) NOT NULL DEFAULT '',
                 "quantity" INTEGER NOT NULL CHECK ("quantity" >= 0),
-                "location" TEXT NOT NULL DEFAULT '',
-                "createdAt" TEXT NOT NULL,
-                "updatedAt" TEXT NOT NULL)"""
+                "location" VARCHAR(255) NOT NULL DEFAULT '',
+                "createdAt" VARCHAR(32) NOT NULL,
+                "updatedAt" VARCHAR(32) NOT NULL)"""
         )
         conn.commit()
     finally:
@@ -101,7 +118,7 @@ def validate(body, partial=False):
 
 
 def get_item(item_id):
-    row = db().execute(sql('SELECT * FROM items WHERE "itemId" = ?'), (item_id,)).fetchone()
+    row = q('SELECT * FROM items WHERE "itemId" = ?', (item_id,)).fetchone()
     return dict(row) if row else None
 
 
@@ -121,11 +138,11 @@ def require_api_key():
 def health():
     info = {
         "service": "inventory-service",
-        "database": "postgresql" if DATABASE_URL else "sqlite",
+        "database": "mysql-rds" if DATABASE_URL else "sqlite",
         "host": socket.gethostname(),
     }
     try:
-        db().execute("SELECT 1").fetchone()
+        q("SELECT 1").fetchone()
     except Exception as exc:
         return jsonify(status="degraded", error=type(exc).__name__, **info), 503
     return jsonify(status="ok", **info)
@@ -149,10 +166,7 @@ def create_item():
         "updatedAt": ts,
     }
     try:
-        db().execute(
-            sql("INSERT INTO items VALUES (:itemId,:name,:sku,:category,:quantity,:location,:createdAt,:updatedAt)"),
-            item,
-        )
+        q("INSERT INTO items VALUES (:itemId,:name,:sku,:category,:quantity,:location,:createdAt,:updatedAt)", item)
         db().commit()
     except IntegrityError:
         db().rollback()
@@ -162,7 +176,7 @@ def create_item():
 
 @app.get("/items")
 def list_items():
-    rows = db().execute('SELECT * FROM items ORDER BY "createdAt"').fetchall()
+    rows = q('SELECT * FROM items ORDER BY "createdAt"').fetchall()
     items = [dict(r) for r in rows]
     return jsonify(count=len(items), items=items)
 
@@ -185,11 +199,9 @@ def update_item(item_id):
     item.update({k: body[k] for k in FIELDS if k in body})
     item["updatedAt"] = now()
     try:
-        db().execute(
-            sql(
-                'UPDATE items SET "name"=:name, "sku"=:sku, "category"=:category, "quantity"=:quantity, '
-                '"location"=:location, "updatedAt"=:updatedAt WHERE "itemId"=:itemId'
-            ),
+        q(
+            'UPDATE items SET "name"=:name, "sku"=:sku, "category"=:category, "quantity"=:quantity, '
+            '"location"=:location, "updatedAt"=:updatedAt WHERE "itemId"=:itemId',
             item,
         )
         db().commit()
@@ -203,7 +215,7 @@ def update_item(item_id):
 def delete_item(item_id):
     if not get_item(item_id):
         return not_found(item_id)
-    db().execute(sql('DELETE FROM items WHERE "itemId" = ?'), (item_id,))
+    q('DELETE FROM items WHERE "itemId" = ?', (item_id,))
     db().commit()
     return jsonify(message=f"Item {item_id} deleted")
 
