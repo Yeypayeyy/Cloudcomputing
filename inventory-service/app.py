@@ -20,9 +20,9 @@ REQUIRED = ("name", "sku", "quantity")
 if DATABASE_URL:
     import pymysql
 
-    IntegrityError = pymysql.IntegrityError
+    IntegrityError, DBUnavailable = pymysql.IntegrityError, pymysql.OperationalError
 else:
-    IntegrityError = sqlite3.IntegrityError
+    IntegrityError, DBUnavailable = sqlite3.IntegrityError, sqlite3.OperationalError
 
 app = Flask(__name__)
 app.config["MAX_CONTENT_LENGTH"] = 16 * 1024  # reject request bodies over 16 KB
@@ -124,6 +124,12 @@ def get_item(item_id):
 
 def not_found(item_id):
     return jsonify(message=f"Item {item_id} not found"), 404
+
+
+@app.errorhandler(DBUnavailable)
+def db_unavailable(_exc):
+    # RDS unreachable: clear JSON 503 so clients know to retry, instead of an HTML 500.
+    return jsonify(message="Database unavailable, please retry"), 503
 
 
 @app.before_request
