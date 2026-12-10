@@ -1,0 +1,15 @@
+# Uji keamanan di EC2 (2026-12-10 13:06 UTC)
+== Container berjalan sebagai user non-root
+uid=999(app) gid=999(app) groups=999(app)
+== File secret di server hanya bisa dibaca pemiliknya
+-rw------- 1 ubuntu root 176 Dec 10 12:53 /etc/inventory.env
+== Body > 16 KB ditolak (expect 413)
+HTTP 413
+== quantity negatif / tipe salah (expect 400)
+{"message":"quantity must be an integer >= 0"} HTTP 400
+{"message":"quantity must be an integer >= 0"} HTTP 400
+== SKU duplikat (expect 409)
+{"message":"SKU CBL-HDMI-2M already exists"} HTTP 409
+== Scan kredensial di repo git
+tidak ada access key / secret di repo
+tidak ada file .env / credentials yang di-commit

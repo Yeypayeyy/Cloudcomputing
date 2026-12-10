@@ -1,0 +1,14 @@
+# Uji kegagalan & pemulihan di EC2 (2026-12-10 13:07 UTC)
+== F1. Proses app crash (kill -9 dari host)
+RestartCount sebelum: 0
+ HTTP 000
+API down
+RestartCount sesudah: 1
+inventory-service Up 6 seconds
+{"database":"mysql-rds","host":"3cad11693c9d","service":"inventory-service","status":"ok"} HTTP 200
+== F2. Koneksi ke RDS diputus (iptables blok port 3306 dari container)
+{"database":"mysql-rds","error":"OperationalError","host":"3cad11693c9d","service":"inventory-service","status":"degraded"} HTTP 503
+GET /items saat DB putus: HTTP 500
+-- pulihkan koneksi
+{"database":"mysql-rds","host":"3cad11693c9d","service":"inventory-service","status":"ok"} HTTP 200
+{"count":2,"items":[{"category":"Elektronik","createdAt":"2026-12-10T13:06:04+00:00","itemId":"408efdeb-d97c-4994-a694-d...

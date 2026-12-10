@@ -1,0 +1,14 @@
+# Uji persistensi di EC2 (2026-12-10 13:06 UTC)
+== 1. Buat 2 item baru
+{"category":"Elektronik","createdAt":"2026-12-10T13:06:04+00:00","itemId":"408efdeb-d97c-4994-a694-d9775bdab564","location":"Lab TI - Lemari 1","name":"Proyektor Epson EB-X51","quantity":3,"sku":"PRJ-EPS-051","updatedAt":"2026-12-10T13:06:04+00:00"}
+{"category":"Aksesoris","createdAt":"2026-12-10T13:06:04+00:00","itemId":"93693663-bf65-460b-8ecf-89be9074c612","location":"Gudang A - Rak 4","name":"Kabel HDMI 2m","quantity":25,"sku":"CBL-HDMI-2M","updatedAt":"2026-12-10T13:06:04+00:00"}
+== 2. Hapus container DAN volume-nya, lalu jalankan container baru dari image ECR
+$ docker rm -f inventory-service && docker volume rm inventory-data
+inventory-service
+inventory-data
+$ docker run -d --name inventory-service --restart unless-stopped -p 8080:5000 --env-file /etc/inventory.env -v inventory-data:/data 759155764228.dkr.ecr.us-east-1.amazonaws.com/inventory-service:v2
+3cad11693c9de01c5b4c7537850eeb95bb85a71d586ae939c829bdd6ba5772aa
+inventory-service 759155764228.dkr.ecr.us-east-1.amazonaws.com/inventory-service:v2 Up 5 seconds
+== 3. Data setelah container baru (hostname container berbeda: 9caa5b2d6b04 -> 3cad11693c9d)
+{"database":"mysql-rds","host":"3cad11693c9d","service":"inventory-service","status":"ok"}
+{"count":2,"items":[{"category":"Elektronik","createdAt":"2026-12-10T13:06:04+00:00","itemId":"408efdeb-d97c-4994-a694-d9775bdab564","location":"Lab TI - Lemari 1","name":"Proyektor Epson EB-X51","quantity":3,"sku":"PRJ-EPS-051","updatedAt":"2026-12-10T13:06:04+00:00"},{"category":"Aksesoris","createdAt":"2026-12-10T13:06:04+00:00","itemId":"93693663-bf65-460b-8ecf-89be9074c612","location":"Gudang A - Rak 4","name":"Kabel HDMI 2m","quantity":25,"sku":"CBL-HDMI-2M","updatedAt":"2026-12-10T13:06:04+00:00"}]}

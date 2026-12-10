@@ -1,0 +1,30 @@
+# Uji fungsional CRUD di EC2: API_KEY=... ./scripts/crud-test.sh http://localhost:8080  (2026-12-10 13:04 UTC)
+=== 0. HEALTH (GET /health) ===
+{"database":"mysql-rds","host":"9caa5b2d6b04","service":"inventory-service","status":"ok"}
+
+=== 1a. CREATE without API key (expect 401) ===
+{"message":"Missing or invalid API key"}
+HTTP 401
+
+=== 1. CREATE (POST /items) ===
+{"category":"Elektronik","createdAt":"2026-12-10T13:04:52+00:00","itemId":"96029a39-30c9-4c14-8c55-7f1fa1c4a38f","location":"Gudang A - Rak 2","name":"Laptop Asus Vivobook 14","quantity":10,"sku":"LPT-ASUS-014","updatedAt":"2026-12-10T13:04:52+00:00"}
+
+=== 1b. CREATE invalid (expect 400) ===
+{"message":"Missing required field(s): sku, quantity"}
+HTTP 400
+
+=== 2. READ ALL (GET /items) ===
+{"count":1,"items":[{"category":"Elektronik","createdAt":"2026-12-10T13:04:52+00:00","itemId":"96029a39-30c9-4c14-8c55-7f1fa1c4a38f","location":"Gudang A - Rak 2","name":"Laptop Asus Vivobook 14","quantity":10,"sku":"LPT-ASUS-014","updatedAt":"2026-12-10T13:04:52+00:00"}]}
+
+=== 3. READ ONE (GET /items/{itemId}) ===
+{"category":"Elektronik","createdAt":"2026-12-10T13:04:52+00:00","itemId":"96029a39-30c9-4c14-8c55-7f1fa1c4a38f","location":"Gudang A - Rak 2","name":"Laptop Asus Vivobook 14","quantity":10,"sku":"LPT-ASUS-014","updatedAt":"2026-12-10T13:04:52+00:00"}
+
+=== 4. UPDATE (PUT /items/{itemId}) ===
+{"category":"Elektronik","createdAt":"2026-12-10T13:04:52+00:00","itemId":"96029a39-30c9-4c14-8c55-7f1fa1c4a38f","location":"Gudang B - Rak 1","name":"Laptop Asus Vivobook 14","quantity":7,"sku":"LPT-ASUS-014","updatedAt":"2026-12-10T13:04:52+00:00"}
+
+=== 5. DELETE (DELETE /items/{itemId}) ===
+{"message":"Item 96029a39-30c9-4c14-8c55-7f1fa1c4a38f deleted"}
+
+=== 6. READ deleted item (expect 404) ===
+{"message":"Item 96029a39-30c9-4c14-8c55-7f1fa1c4a38f not found"}
+HTTP 404

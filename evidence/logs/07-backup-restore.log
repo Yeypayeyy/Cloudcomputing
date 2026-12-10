@@ -1,0 +1,24 @@
+# F4. Data terhapus tidak sengaja -> restore dari backup logis (2026-12-10 13:15 UTC)
+# Catatan: automated backup RDS supplierdb dimatikan oleh lab dan tidak boleh diubah,
+# jadi pemulihan memakai mysqldump dengan user aplikasi (scripts/db-backup.sh).
+POST 201
+POST 201
+POST 201
+== F4. Backup logis tabel items (mysqldump, user aplikasi)
+{"count":3,"items":[{"category":"Kompone...
+baris INSERT di backup: 1
+-- simulasi kesalahan operator: semua item dihapus lewat API
+DELETE 200
+DELETE 200
+DELETE 200
+{"count":0,"items":[]}
+-- restore dari backup
+ERROR 1227 (42000) at line 18: Access denied; you need (at least one of) the SUPER, SYSTEM_VARIABLES_ADMIN or SESSION_VARIABLES_ADMIN privilege(s) for this operation
+"count":0
+-- restore ulang: hanya baris INSERT (baris SET GTID butuh hak SUPER, tidak diberikan ke user aplikasi)
+restore OK
+"count":3
+"sku":"MCU-ARD-UNO
+"sku":"CBL-HDMI-2M
+"sku":"PRJ-EPS-051
+# Perbaikan: scripts/db-backup.sh memakai --set-gtid-purged=OFF sehingga file backup langsung bisa di-restore.

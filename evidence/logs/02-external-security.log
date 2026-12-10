@@ -1,0 +1,31 @@
+# Uji dari laptop (internet) ke http://44.222.94.10:8080 — 2026-12-10T13:05:33Z
+$ curl http://44.222.94.10:8080/health
+{"database":"mysql-rds","host":"9caa5b2d6b04","service":"inventory-service","status":"ok"}
+
+HTTP 200
+$ curl http://44.222.94.10:8080/items
+{"count":0,"items":[]}
+
+HTTP 200
+$ curl -X POST http://44.222.94.10:8080/items   # tanpa API key
+{"message":"Missing or invalid API key"}
+
+HTTP 401
+$ curl -X POST http://44.222.94.10:8080/items -H 'X-API-Key: salah'
+{"message":"Missing or invalid API key"}
+
+HTTP 401
+$ curl -X DELETE http://44.222.94.10:8080/items/123   # tanpa API key
+{"message":"Missing or invalid API key"}
+
+HTTP 401
+$ curl "http://44.222.94.10:8080/items/' OR '1'='1"   # SQL injection di path
+{"message":"Item ' OR '1'='1 not found"}
+
+HTTP 404
+$ nslookup supplierdb.cxsdqyydsqaq.us-east-1.rds.amazonaws.com
+Name:    supplierdb.cxsdqyydsqaq.us-east-1.rds.amazonaws.com
+Address:  10.16.40.130
+
+$ buka TCP ke RDS:3306 dari internet
+GAGAL/TIMEOUT -> RDS tidak bisa diakses dari internet

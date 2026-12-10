@@ -1,0 +1,13 @@
+# F3. Reboot EC2 (sudo reboot pukul 13:07:22 UTC), dipantau dari laptop lewat internet
+$ while true; do curl -s -o /dev/null -w '%{http_code}' http://44.222.94.10:8080/health; sleep 3; done
+t+3s: API down (HTTP 000)
+t+98s: API kembali (HTTP 200)
+$ curl http://44.222.94.10:8080/health
+{"database":"mysql-rds","host":"3cad11693c9d","service":"inventory-service","status":"ok"}
+$ curl http://44.222.94.10:8080/items
+{"count":2,"items":[{"category":"Elektronik","createdAt":"2026-12-10T13:06:04+00:00","itemId":"408efdeb-d97c-4994-a694-d9775bdab564","location":"Lab TI - Lemari 1","name":"Proyektor Epson EB-X51", ...
+# Docker service enabled saat boot + restart policy "unless-stopped" -> container hidup lagi tanpa campur tangan, data utuh di RDS.
+# Di EC2 setelah reboot:
+== F3 sesudah reboot: 13:09:41 UTC, uptime: up 0 minutes
+inventory-service 759155764228.dkr.ecr.us-east-1.amazonaws.com/inventory-service:v2 Up 32 seconds
+{"database":"mysql-rds","host":"3cad11693c9d","service":"inventory-service","status":"ok"}
