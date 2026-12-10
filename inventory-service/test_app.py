@@ -34,6 +34,15 @@ def test_crud_flow():
     assert c.get(f"/items/{item_id}").status_code == 404
 
 
+    import app as appmod
+    good = appmod.DB_PATH
+    appmod.DB_PATH = "/nonexistent-dir/x.db"  # simulate the database being unreachable
+    r = c.get("/items")
+    assert r.status_code == 503 and "unavailable" in r.get_json()["message"]
+    assert c.get("/health").status_code == 503
+    appmod.DB_PATH = good
+
+
 if __name__ == "__main__":
     test_crud_flow()
     print("OK")
