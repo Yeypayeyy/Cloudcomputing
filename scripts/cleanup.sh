@@ -14,7 +14,7 @@ echo "2. Drop the inventory database and its user on RDS"
 read -rsp "MySQL password for $ADMIN_USER: " MYSQL_PWD; echo; export MYSQL_PWD
 mysql -h "$DB_HOST" -u "$ADMIN_USER" -e "DROP DATABASE IF EXISTS inventory; DROP USER IF EXISTS 'inventory_app'@'%';"
 unset MYSQL_PWD
-rm -f /etc/inventory.env
+sudo rm -f /etc/inventory.env   # /etc is root-owned
 rm -rf ~/backups ~/evidence   # DB dumps and test logs
 
 echo "3. Delete the ECR repository and all its images"
