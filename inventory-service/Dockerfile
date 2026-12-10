@@ -13,4 +13,5 @@ RUN useradd -r app && mkdir -p /data && chown app /data
 VOLUME /data
 USER app
 
-CMD ["gunicorn", "-b", "0.0.0.0:5000", "-w", "2", "app:app"]
+# --preload runs init_db() once in the master, so the two workers never race on CREATE TABLE
+CMD ["gunicorn", "--preload", "-b", "0.0.0.0:5000", "-w", "2", "app:app"]
