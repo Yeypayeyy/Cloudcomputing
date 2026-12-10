@@ -1,10 +1,8 @@
 #!/usr/bin/env bash
 # Build inventory-service, push it to Amazon ECR, and (re)start the container on this EC2 instance.
 # Run from the repo root on the EC2 instance:  ./scripts/deploy.sh v2
-# Needs: AWS credentials for the lab session (aws configure) and /etc/inventory.env, which holds
-#   DATABASE_URL=postgresql://<user>:<password>@<rds-endpoint>:5432/inventory
-#   API_KEY=<random string>
-# /etc/inventory.env is created by hand on the server (chmod 600) and never committed.
+# Needs: AWS credentials for the lab session in ~/.aws/credentials, and /etc/inventory.env
+# (DATABASE_URL + API_KEY) created by scripts/setup-db.sh. That file stays on the server only.
 set -euo pipefail
 
 TAG="${1:-v2}"
