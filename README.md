@@ -2,7 +2,7 @@
 
 REST API untuk mencatat stok barang di gudang atau lab: tambah barang, lihat daftar, ubah jumlah dan lokasi, hapus data. Aplikasi berjalan sebagai container Docker di Amazon EC2, image disimpan di Amazon ECR, dan data disimpan di Amazon RDS for MySQL. Semua dibangun di AWS Academy Lab "Microservices and CI/CD Pipeline Builder" (region `us-east-1`).
 
-Dokumen ini menjelaskan arsitektur akhir (as-built), layanan AWS yang dipakai, endpoint API, langkah deployment dan cleanup. Bukti pengujian ada di [docs/testing.md](docs/testing.md).
+Dokumen ini menjelaskan arsitektur akhir (as-built), layanan AWS yang dipakai, endpoint API, langkah deployment dan cleanup. Bukti pengujian ada di [docs/testing-evidence.pdf](docs/testing-evidence.pdf).
 
 ## Arsitektur akhir (as-built)
 
@@ -73,7 +73,7 @@ curl -X POST http://<EC2_PUBLIC_IP>:8080/items \
 ```
 inventory-service/   app.py (Flask), Dockerfile, requirements.txt, test_app.py
 scripts/             deploy.sh, setup-db.sh, db-backup.sh, crud-test.sh, cleanup.sh
-docs/                diagram arsitektur, bukti pengujian, design brief minggu 12
+docs/                diagram arsitektur, laporan bukti pengujian (PDF)
 evidence/            screenshot AWS dan log uji (evidence/logs/)
 ```
 
@@ -138,7 +138,7 @@ RDS `supplierdb` dan EC2 `MonolithicAppServer` adalah resource bawaan lab, jadi 
 
 ## Keamanan
 
-- Tidak ada access key, secret key, atau password di repo. Dicek dengan `git grep` (lihat [docs/testing.md](docs/testing.md#3-uji-keamanan)).
+- Tidak ada access key, secret key, atau password di repo. Dicek dengan `git grep` (lihat [docs/testing-evidence.pdf](docs/testing-evidence.pdf), bagian 5).
 - `DATABASE_URL` dan `API_KEY` hanya ada di `/etc/inventory.env` di server (mode 600), dibuat acak oleh `setup-db.sh`.
 - User database `inventory_app` hanya punya hak `SELECT, INSERT, UPDATE, DELETE, CREATE` pada database `inventory`.
 - RDS tidak punya akses internet. Endpoint-nya resolve ke IP privat dan koneksi dari luar AWS gagal.
@@ -148,4 +148,4 @@ RDS `supplierdb` dan EC2 `MonolithicAppServer` adalah resource bawaan lab, jadi 
 
 ## Riwayat
 
-Minggu 12: rancangan awal dan deploy pertama (EC2 + ECR + SQLite di Docker volume), lihat [docs/deployment-plan.md](docs/deployment-plan.md) dan [docs/design-brief.pdf](docs/design-brief.pdf). Proyek akhir: data dipindah ke RDS MySQL, ditambah API key, health check yang mengecek DB, skrip deploy/setup/backup/cleanup, serta pengujian persistensi, keamanan, dan pemulihan.
+Minggu 12: rancangan awal dan deploy pertama (EC2 + ECR + SQLite di Docker volume). Proyek akhir: data dipindah ke RDS MySQL, ditambah API key, health check yang mengecek DB, skrip deploy/setup/backup/cleanup, serta pengujian persistensi, keamanan, dan pemulihan.
