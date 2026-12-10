@@ -3,12 +3,19 @@ import os
 import tempfile
 
 os.environ["DB_PATH"] = os.path.join(tempfile.mkdtemp(), "test.db")
+os.environ["API_KEY"] = "test-key"
 
 from app import app  # noqa: E402
 
 
 def test_crud_flow():
     c = app.test_client()
+    c.environ_base["HTTP_X_API_KEY"] = "test-key"
+    assert c.get("/health").get_json()["status"] == "ok"
+    anon = app.test_client()
+    assert anon.post("/items", json={"name": "X", "sku": "Z", "quantity": 1}).status_code == 401
+    assert anon.get("/items").status_code == 200
+
     assert c.post("/items", json={"name": "Laptop"}).status_code == 400
     assert c.post("/items", json={"name": "X", "sku": "A", "quantity": -1}).status_code == 400
 
